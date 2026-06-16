@@ -1,0 +1,156 @@
+package com.trachtrack.app.data
+
+import android.content.Context
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+// ---------- Entities ----------
+
+enum class EventType(val label: String) {
+    SUCTION("Suction"),
+    TRACH_CHANGE("Trach change"),
+    TIE_CHANGE("Tie change"),
+    HME_CHANGE("HME change"),
+    FEEDING("Feeding"),
+    MEDICATION("Medication"),
+    O2_SAT("O2 / vitals"),
+    NOTE("Note")
+}
+
+@Entity(tableName = "care_events")
+data class CareEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: EventType,
+    val timestamp: Long = System.currentTimeMillis(),
+    // Suction-specific
+    val secretionColor: String? = null,      // clear / white / yellow / green / blood-tinged
+    val secretionConsistency: String? = null, // thin / thick
+    val secretionAmount: String? = null,      // small / moderate / large
+    // Feeding-specific
+    val feedAmountMl: Int? = null,
+    val feedMethod: String? = null,           // bottle / NG / G-tube / oral trial
+    // Vitals
+    val o2Sat: Int? = null,
+    val heartRate: Int? = null,
+    // Medication
+    val medName: String? = null,
+    val medDose: String? = null,
+    // Free text on anything
+    val note: String? = null
+)
+
+@Entity(tableName = "supplies")
+data class SupplyItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val quantity: Int,
+    val lowThreshold: Int,
+    val notes: String? = null
+)
+
+@Entity(tableName = "checklist_items")
+data class ChecklistItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val label: String,
+    val checked: Boolean = false,
+    val sortOrder: Int = 0
+)
+
+// ---------- DAOs ----------
+
+@Dao
+interface CareEventDao {
+    @Insert suspend fun insert(event: CareEvent): Long
+    @Delete suspend fun delete(event: CareEvent)
+
+    @Query("SELECT * FROM care_events ORDER BY timestamp DESC LIMIT 200")
+    fun recent(): Flow<List<CareEvent>>
+
+    @Query("SELECT * FROM care_events WHERE timestamp >= :since ORDER BY timestamp DESC")
+    fun since(since: Long): Flow<List<CareEvent>>
+
+    @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since")
+    fun countSince(type: EventType, since: Long): Flow<Int>
+
+    @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type")
+    fun lastOfType(type: EventType): Flow<Long?>
+}
+
+@Dao
+interface SupplyDao {
+    @Insert suspend fun insert(item: SupplyItem)
+    @Update suspend fun update(item: SupplyItem)
+    @Delete suspend fun delete(item: SupplyItem)
+
+    @Query("SELECT * FROM supplies ORDER BY name")
+    fun all(): Flow<List<SupplyItem>>
+
+    @Query("SELECT COUNT(*) FROM supplies WHERE quantity <= lowThreshold")
+    fun lowCount(): Flow<Int>
+}
+
+@Dao
+interface ChecklistDao {
+    @Insert suspend fun insert(item: ChecklistItem)
+    @Update suspend fun update(item: ChecklistItem)
+    @Delete suspend fun delete(item: ChecklistItem)
+
+    @Query("SELECT * FROM checklist_items ORDER BY sortOrder, id")
+    fun all(): Flow<List<ChecklistItem>>
+
+    @Query("UPDATE checklist_items SET checked = 0")
+    suspend fun resetAll()
+
+    @Query("SELECT COUNT(*) FROM checklist_items")
+    suspend fun count(): Int
+}
+
+// ---------- Database ----------
+
+class Converters {
+    @TypeConverter fun fromEventType(t: EventType): String = t.name
+    @TypeConverter fun toEventType(s: String): EventType = EventType.valueOf(s)
+}
+
+@Database(
+    entities = [CareEvent::class, SupplyItem::class, ChecklistItem::class],
+    version = 1,
+    exportSchema = false
+)
+@TypeConverters(Converters::class)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun careEventDao(): CareEventDao
+    abstract fun supplyDao(): SupplyDao
+    abstract fun checklistDao(): ChecklistDao
+
+    companion object {
+        @Volatile private var INSTANCE: AppDatabase? = null
+
+        fun get(context: Context): AppDatabase =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "trachtrack.db"
+                ).build().also { INSTANCE = it }
+            }
+    }
+}
+
+// Default emergency go-bag contents, seeded on first launch.
+val DEFAULT_CHECKLIST = listOf(
+    "Spare trach tube (same size)",
+    "Spare trach tube (one size smaller)",
+    "Obturator",
+    "Suction catheters",
+    "Portable suction machine (charged)",
+    "Ambu bag with trach adapter",
+    "Saline bullets",
+    "Water-based lubricant",
+    "Spare trach ties",
+    "Blunt-tip scissors",
+    "HMEs",
+    "Gauze / split sponges",
+    "Pulse oximeter (charged)",
+    "Emergency contact card"
+)
