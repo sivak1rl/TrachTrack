@@ -1,6 +1,6 @@
 # TrachTrack
 
-Local-first Android app for tracking tracheostomy care for an infant. No accounts, no network access — everything stays in a Room database on the device.
+Local-first apps for tracking tracheostomy care for an infant. No accounts, no network access — everything stays on the device. Android (Kotlin/Compose/Room) lives in `android/`; iOS (SwiftUI/SwiftData) lives in `ios/`.
 
 ## Features
 - **Today** — at-a-glance status (time since last suction, trach change, tie change, feed; suction count today) and one-tap logging with type-specific quick entry: suction (secretion color/consistency/amount), trach/tie/HME changes, feeds (mL + method incl. G-tube and oral trials), meds (with presets from prior entries), SpO2/HR, free notes. Entries can be edited and backdated. Status cards turn red when a configurable trach/tie interval is exceeded.
@@ -12,13 +12,14 @@ Local-first Android app for tracking tracheostomy care for an infant. No account
 - **Widget** — home-screen widget with time since last suction and a one-tap log button.
 
 ## Build
-- Android Studio (Koala or newer). Open the project root, let it sync, run on a device. minSdk 26, targetSdk 35.
-- Stack: Kotlin 2.0, Jetpack Compose (Material 3), Room + KSP, Navigation Compose. Single module, no DI framework.
-- If building from CLI, run `gradle wrapper` once (wrapper jar not committed) then `./gradlew assembleDebug`.
+
+**Android** — open `android/` in Android Studio (Koala or newer), sync, run. minSdk 26, targetSdk 35. CLI: `cd android && ./gradlew assembleDebug`. Stack: Kotlin 2.0, Jetpack Compose (Material 3), Room + KSP, Navigation Compose. Single module, no DI framework.
+
+**iOS** — requires a Mac with Xcode 15+. `cd ios && xcodegen generate` (install via `brew install xcodegen`), open `TrachTrack.xcodeproj`, run. iOS 17+, SwiftUI + SwiftData. See `ios/README.md` for signing/app-group setup.
 
 ## Structure
 ```
-app/src/main/java/com/trachtrack/app/
+android/app/src/main/java/com/trachtrack/app/
   data/Database.kt    # Room entities, DAOs, DB singleton, default go-bag list
   data/Settings.kt    # SharedPreferences-backed intervals + reminder prefs
   MainViewModel.kt    # All state flows + actions
@@ -27,7 +28,13 @@ app/src/main/java/com/trachtrack/app/
   widget/             # Glance home-screen widget (one-tap suction)
   ui/theme/Theme.kt   # Light/dark (dark tuned for 3 AM suctioning)
   ui/screens/         # Home, History, Trends, Supplies, Checklist, Settings, Export, Util
+ios/
+  project.yml         # XcodeGen project definition (app + widget extension)
+  TrachTrack/         # SwiftUI app mirroring the Android structure
+  TrachTrackWidget/   # WidgetKit one-tap suction widget
 ```
+
+Care history moves between the apps via CSV: export from either app's History screen, import on the other.
 
 ## Ideas for later
 - PDF export for clinic visits
