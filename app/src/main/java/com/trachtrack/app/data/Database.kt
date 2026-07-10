@@ -58,12 +58,22 @@ data class ChecklistItem(
 
 // ---------- DAOs ----------
 
+// Distinct med name + dose combos, for one-tap re-logging of recurring meds.
+data class MedPreset(val medName: String, val medDose: String?)
+
 @Dao
 interface CareEventDao {
     @Insert suspend fun insert(event: CareEvent): Long
+    @Update suspend fun update(event: CareEvent)
     @Delete suspend fun delete(event: CareEvent)
 
-    @Query("SELECT * FROM care_events ORDER BY timestamp DESC LIMIT 200")
+    @Query(
+        "SELECT DISTINCT medName, medDose FROM care_events " +
+        "WHERE type = 'MEDICATION' AND medName IS NOT NULL ORDER BY medName"
+    )
+    fun medPresets(): Flow<List<MedPreset>>
+
+    @Query("SELECT * FROM care_events ORDER BY timestamp DESC")
     fun recent(): Flow<List<CareEvent>>
 
     @Query("SELECT * FROM care_events WHERE timestamp >= :since ORDER BY timestamp DESC")
@@ -72,8 +82,14 @@ interface CareEventDao {
     @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since")
     fun countSince(type: EventType, since: Long): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since")
+    suspend fun countSinceOnce(type: EventType, since: Long): Int
+
     @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type")
     fun lastOfType(type: EventType): Flow<Long?>
+
+    @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type")
+    suspend fun lastOfTypeOnce(type: EventType): Long?
 }
 
 @Dao
@@ -100,6 +116,9 @@ interface ChecklistDao {
 
     @Query("UPDATE checklist_items SET checked = 0")
     suspend fun resetAll()
+
+    @Query("DELETE FROM checklist_items")
+    suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM checklist_items")
     suspend fun count(): Int

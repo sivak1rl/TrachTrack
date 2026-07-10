@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark window background so launch doesn't flash white during 3 AM use. -->
+    <style name="Theme.TrachTrack" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E1514</item>
+    </style>
+</resources>

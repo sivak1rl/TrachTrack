@@ -3,30 +3,49 @@ package com.trachtrack.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.glance.appwidget.updateAll
 import com.trachtrack.app.data.*
+import com.trachtrack.app.widget.SuctionWidget
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.get(app)
     private val events = db.careEventDao()
     private val supplies = db.supplyDao()
     private val checklist = db.checklistDao()
+    val settings = Settings.get(app)
 
     private fun startOfToday(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
+    // Re-emits when the calendar day changes so "today" queries roll over at midnight.
+    private val startOfTodayFlow = flow {
+        while (true) {
+            emit(startOfToday())
+            delay(60_000)
+        }
+    }.distinctUntilChanged()
+
     val recentEvents = events.recent()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayEvents = events.since(startOfToday())
+    val todayEvents = startOfTodayFlow
+        .flatMapLatest { events.since(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val suctionsToday = events.countSince(EventType.SUCTION, startOfToday())
+    val suctionsToday = startOfTodayFlow
+        .flatMapLatest { events.countSince(EventType.SUCTION, it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val lastSuction = events.lastOfType(EventType.SUCTION)
@@ -50,6 +69,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val checklistItems = checklist.all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val medPresets = events.medPresets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Last 14 calendar days (today included), for the Trends tab.
+    val trendEvents = startOfTodayFlow
+        .flatMapLatest { events.since(it - 13 * 86_400_000L) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         // Seed go-bag checklist on first launch.
         viewModelScope.launch {
@@ -61,8 +88,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun logEvent(event: CareEvent) = viewModelScope.launch { events.insert(event) }
-    fun deleteEvent(event: CareEvent) = viewModelScope.launch { events.delete(event) }
+    // Keep the home-screen widget's suction status in sync with in-app changes.
+    private suspend fun refreshWidgetIfSuction(event: CareEvent) {
+        if (event.type == EventType.SUCTION) {
+            SuctionWidget().updateAll(getApplication())
+        }
+    }
+
+    fun logEvent(event: CareEvent) = viewModelScope.launch {
+        events.insert(event); refreshWidgetIfSuction(event)
+    }
+    fun updateEvent(event: CareEvent) = viewModelScope.launch {
+        events.update(event); refreshWidgetIfSuction(event)
+    }
+    fun deleteEvent(event: CareEvent) = viewModelScope.launch {
+        events.delete(event); refreshWidgetIfSuction(event)
+    }
+
+    /** Insert new events (id == 0) or update existing ones — used by the shared LogSheet. */
+    fun saveEvent(event: CareEvent) = if (event.id == 0L) logEvent(event) else updateEvent(event)
 
     fun addSupply(item: SupplyItem) = viewModelScope.launch { supplies.insert(item) }
     fun updateSupply(item: SupplyItem) = viewModelScope.launch { supplies.update(item) }
@@ -78,5 +122,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checklist.insert(ChecklistItem(label = label, sortOrder = 999))
     }
     fun deleteChecklistItem(item: ChecklistItem) = viewModelScope.launch { checklist.delete(item) }
-    fun resetChecklist() = viewModelScope.launch { checklist.resetAll() }
+    fun resetChecklist() = viewModelScope.launch {
+        checklist.resetAll()
+        settings.markGoBagReset()
+    }
+
+    /** Replaces the whole list with the standard go-bag contents in original order. */
+    fun restoreChecklistDefaults() = viewModelScope.launch {
+        checklist.deleteAll()
+        DEFAULT_CHECKLIST.forEachIndexed { i, label ->
+            checklist.insert(ChecklistItem(label = label, sortOrder = i))
+        }
+        settings.markGoBagReset()
+    }
 }

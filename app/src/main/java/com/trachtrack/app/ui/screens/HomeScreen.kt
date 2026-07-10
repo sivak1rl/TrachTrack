@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trachtrack.app.MainViewModel
 import com.trachtrack.app.data.CareEvent
 import com.trachtrack.app.data.EventType
+import com.trachtrack.app.data.MedPreset
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -25,8 +29,23 @@ fun HomeScreen(vm: MainViewModel) {
     val lastTie by vm.lastTieChange.collectAsStateWithLifecycle()
     val lastFeed by vm.lastFeeding.collectAsStateWithLifecycle()
     val todayEvents by vm.todayEvents.collectAsStateWithLifecycle()
+    val medPresets by vm.medPresets.collectAsStateWithLifecycle()
+
+    val trachDays by vm.settings.trachChangeIntervalDays.collectAsStateWithLifecycle()
+    val tieHours by vm.settings.tieChangeIntervalHours.collectAsStateWithLifecycle()
 
     var logType by remember { mutableStateOf<EventType?>(null) }
+    var editing by remember { mutableStateOf<CareEvent?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    // Tick every 30s so "Xh Ym ago" stays fresh while the screen sits open.
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            now = System.currentTimeMillis()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -34,25 +53,35 @@ fun HomeScreen(vm: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                formatDay(System.currentTimeMillis()),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    formatDay(now),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                }
+            }
         }
 
         // Status row
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusCard("Last suction", elapsed(lastSuction), Modifier.weight(1f))
+                StatusCard("Last suction", elapsed(lastSuction, now), Modifier.weight(1f))
                 StatusCard("Suctions today", "$suctionsToday", Modifier.weight(1f))
             }
         }
         item {
+            val trachOverdue = isOverdue(lastTrach, now, trachDays?.times(24))
+            val tieOverdue = isOverdue(lastTie, now, tieHours)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusCard("Trach change", elapsed(lastTrach), Modifier.weight(1f))
-                StatusCard("Tie change", elapsed(lastTie), Modifier.weight(1f))
-                StatusCard("Last feed", elapsed(lastFeed), Modifier.weight(1f))
+                StatusCard("Trach change", elapsed(lastTrach, now), Modifier.weight(1f),
+                    overdue = trachOverdue)
+                StatusCard("Tie change", elapsed(lastTie, now), Modifier.weight(1f),
+                    overdue = tieOverdue)
+                StatusCard("Last feed", elapsed(lastFeed, now), Modifier.weight(1f))
             }
         }
 
@@ -97,35 +126,67 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
         items(todayEvents, key = { it.id }) { e ->
-            EventRow(e, onDelete = { vm.deleteEvent(e) })
+            EventRow(e, onDelete = { vm.deleteEvent(e) }, onEdit = { editing = e })
         }
     }
 
-    logType?.let { type ->
+    if (showSettings) {
+        SettingsSheet(vm = vm, onDismiss = { showSettings = false })
+    }
+
+    val sheetType = editing?.type ?: logType
+    if (sheetType != null) {
         LogSheet(
-            type = type,
-            onDismiss = { logType = null },
-            onSave = { vm.logEvent(it); logType = null }
+            type = sheetType,
+            existing = editing,
+            medPresets = medPresets,
+            onDismiss = { logType = null; editing = null },
+            onSave = { vm.saveEvent(it); logType = null; editing = null }
         )
     }
 }
 
+/** True when a due interval is set, a record exists, and the interval has elapsed. */
+fun isOverdue(last: Long?, now: Long, intervalHours: Int?): Boolean =
+    last != null && intervalHours != null && now - last > intervalHours * 3_600_000L
+
 @Composable
-fun StatusCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier) {
+fun StatusCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    overdue: Boolean = false
+) {
+    Card(
+        modifier = modifier,
+        colors = if (overdue) CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        ) else CardDefaults.cardColors()
+    ) {
         Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (overdue) MaterialTheme.colorScheme.onErrorContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                if (overdue) "$value · due" else value,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EventRow(e: CareEvent, onDelete: () -> Unit, showDate: Boolean = false) {
+fun EventRow(
+    e: CareEvent,
+    onDelete: () -> Unit,
+    onEdit: () -> Unit,
+    showDate: Boolean = false
+) {
     var confirmDelete by remember { mutableStateOf(false) }
-    Card {
+    Card(onClick = onEdit) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -184,17 +245,25 @@ fun eventDetail(e: CareEvent): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogSheet(type: EventType, onDismiss: () -> Unit, onSave: (CareEvent) -> Unit) {
-    var color by remember { mutableStateOf<String?>(null) }
-    var consistency by remember { mutableStateOf<String?>(null) }
-    var amount by remember { mutableStateOf<String?>(null) }
-    var feedMl by remember { mutableStateOf("") }
-    var feedMethod by remember { mutableStateOf<String?>(null) }
-    var o2 by remember { mutableStateOf("") }
-    var hr by remember { mutableStateOf("") }
-    var medName by remember { mutableStateOf("") }
-    var medDose by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+fun LogSheet(
+    type: EventType,
+    onDismiss: () -> Unit,
+    onSave: (CareEvent) -> Unit,
+    existing: CareEvent? = null,
+    medPresets: List<MedPreset> = emptyList()
+) {
+    var color by remember { mutableStateOf(existing?.secretionColor) }
+    var consistency by remember { mutableStateOf(existing?.secretionConsistency) }
+    var amount by remember { mutableStateOf(existing?.secretionAmount) }
+    var feedMl by remember { mutableStateOf(existing?.feedAmountMl?.toString() ?: "") }
+    var feedMethod by remember { mutableStateOf(existing?.feedMethod) }
+    var o2 by remember { mutableStateOf(existing?.o2Sat?.toString() ?: "") }
+    var hr by remember { mutableStateOf(existing?.heartRate?.toString() ?: "") }
+    var medName by remember { mutableStateOf(existing?.medName ?: "") }
+    var medDose by remember { mutableStateOf(existing?.medDose ?: "") }
+    var note by remember { mutableStateOf(existing?.note ?: "") }
+    var timestamp by remember { mutableStateOf(existing?.timestamp ?: System.currentTimeMillis()) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -203,7 +272,22 @@ fun LogSheet(type: EventType, onDismiss: () -> Unit, onSave: (CareEvent) -> Unit
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(type.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                if (existing == null) type.label else "Edit ${type.label.lowercase()}",
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
+            )
+
+            // Time row: default is now; chips backdate, "Set…" opens a time picker.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState())
+            ) {
+                Text(formatDateTime(timestamp), style = MaterialTheme.typography.labelLarge)
+                AssistChip(onClick = { timestamp -= 15 * 60_000L }, label = { Text("−15m") })
+                AssistChip(onClick = { timestamp -= 60 * 60_000L }, label = { Text("−1h") })
+                AssistChip(onClick = { showTimePicker = true }, label = { Text("Set…") })
+            }
 
             when (type) {
                 EventType.SUCTION -> {
@@ -222,20 +306,38 @@ fun LogSheet(type: EventType, onDismiss: () -> Unit, onSave: (CareEvent) -> Unit
                         feedMethod) { feedMethod = it }
                 }
                 EventType.O2_SAT -> {
+                    val o2Invalid = (o2.toIntOrNull() ?: 0) > 100
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
-                            value = o2, onValueChange = { o2 = it.filter(Char::isDigit) },
+                            value = o2, onValueChange = { o2 = it.filter(Char::isDigit).take(3) },
                             label = { Text("SpO2 %") }, singleLine = true,
+                            isError = o2Invalid,
+                            supportingText = if (o2Invalid) {
+                                { Text("Max 100") }
+                            } else null,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
-                            value = hr, onValueChange = { hr = it.filter(Char::isDigit) },
+                            value = hr, onValueChange = { hr = it.filter(Char::isDigit).take(3) },
                             label = { Text("Heart rate") }, singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
                 EventType.MEDICATION -> {
+                    if (medPresets.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            medPresets.forEach { p ->
+                                AssistChip(
+                                    onClick = { medName = p.medName; medDose = p.medDose ?: "" },
+                                    label = { Text(listOfNotNull(p.medName, p.medDose).joinToString(" ")) }
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = medName, onValueChange = { medName = it },
                         label = { Text("Medication") }, singleLine = true,
@@ -257,10 +359,13 @@ fun LogSheet(type: EventType, onDismiss: () -> Unit, onSave: (CareEvent) -> Unit
             )
 
             Button(
+                enabled = (o2.toIntOrNull() ?: 0) <= 100,
                 onClick = {
                     onSave(
                         CareEvent(
+                            id = existing?.id ?: 0,
                             type = type,
+                            timestamp = timestamp,
                             secretionColor = color,
                             secretionConsistency = consistency,
                             secretionAmount = amount,
@@ -279,6 +384,34 @@ fun LogSheet(type: EventType, onDismiss: () -> Unit, onSave: (CareEvent) -> Unit
                     .height(52.dp)
             ) { Text("Save") }
         }
+    }
+
+    if (showTimePicker) {
+        val cal = remember(timestamp) {
+            java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+        }
+        val state = rememberTimePickerState(
+            initialHour = cal.get(java.util.Calendar.HOUR_OF_DAY),
+            initialMinute = cal.get(java.util.Calendar.MINUTE)
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Entry time") },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    timestamp = cal.apply {
+                        set(java.util.Calendar.HOUR_OF_DAY, state.hour)
+                        set(java.util.Calendar.MINUTE, state.minute)
+                        set(java.util.Calendar.SECOND, 0)
+                    }.timeInMillis
+                    showTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

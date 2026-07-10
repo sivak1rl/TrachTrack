@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
@@ -17,6 +18,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.*
+import com.trachtrack.app.data.Settings
+import com.trachtrack.app.reminders.ReminderWorker
 import com.trachtrack.app.ui.screens.*
 import com.trachtrack.app.ui.theme.TrachTrackTheme
 
@@ -25,6 +28,7 @@ data class Tab(val route: String, val label: String, val icon: ImageVector)
 val TABS = listOf(
     Tab("home", "Today", Icons.Filled.Home),
     Tab("history", "History", Icons.AutoMirrored.Filled.ListAlt),
+    Tab("trends", "Trends", Icons.Filled.BarChart),
     Tab("supplies", "Supplies", Icons.Filled.Inventory2),
     Tab("gobag", "Go-bag", Icons.Filled.Checklist)
 )
@@ -33,6 +37,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Settings.get(this).remindersEnabled.value) {
+            ReminderWorker.schedule(this)
+        }
         setContent {
             TrachTrackTheme {
                 App()
@@ -73,6 +80,7 @@ fun App(vm: MainViewModel = viewModel()) {
         ) {
             composable("home") { HomeScreen(vm) }
             composable("history") { HistoryScreen(vm) }
+            composable("trends") { TrendsScreen(vm) }
             composable("supplies") { SuppliesScreen(vm) }
             composable("gobag") { ChecklistScreen(vm) }
         }

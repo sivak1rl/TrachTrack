@@ -14,9 +14,9 @@ fun formatDay(ts: Long): String =
     SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(ts))
 
 /** "2h 15m ago", "3d ago", or "just now" */
-fun elapsed(ts: Long?): String {
+fun elapsed(ts: Long?, now: Long = System.currentTimeMillis()): String {
     if (ts == null) return "no record"
-    val mins = (System.currentTimeMillis() - ts) / 60000
+    val mins = (now - ts) / 60000
     return when {
         mins < 1 -> "just now"
         mins < 60 -> "${mins}m ago"

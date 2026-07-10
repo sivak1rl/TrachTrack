@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrachTrack</string>
+    <string name="suction_widget_description">One-tap suction logging with time since last suction</string>
+</resources>
