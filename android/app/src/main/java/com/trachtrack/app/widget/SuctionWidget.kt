@@ -29,6 +29,7 @@ import com.trachtrack.app.data.AppDatabase
 import com.trachtrack.app.data.CareEvent
 import com.trachtrack.app.data.EventType
 import com.trachtrack.app.ui.screens.elapsed
+import com.trachtrack.app.wear.pushStatusToWatch
 import java.util.Calendar
 
 /**
@@ -77,6 +78,7 @@ class LogSuctionAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         AppDatabase.get(context).careEventDao().insert(CareEvent(type = EventType.SUCTION))
         SuctionWidget().updateAll(context)
+        pushStatusToWatch(context)
     }
 }
 

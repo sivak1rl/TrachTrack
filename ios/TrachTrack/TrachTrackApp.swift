@@ -3,6 +3,11 @@ import SwiftData
 
 @main
 struct TrachTrackApp: App {
+    init() {
+        // Watch bridge: receives watch-logged events, pushes status back.
+        WatchSync.shared.activate()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

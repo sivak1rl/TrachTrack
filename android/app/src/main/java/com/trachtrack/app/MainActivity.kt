@@ -15,11 +15,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.*
 import com.trachtrack.app.data.Settings
 import com.trachtrack.app.reminders.ReminderWorker
+import com.trachtrack.app.wear.pushStatusToWatch
+import kotlinx.coroutines.launch
 import com.trachtrack.app.ui.screens.*
 import com.trachtrack.app.ui.theme.TrachTrackTheme
 
@@ -40,6 +43,8 @@ class MainActivity : ComponentActivity() {
         if (Settings.get(this).remindersEnabled.value) {
             ReminderWorker.schedule(this)
         }
+        // Seed/refresh the watch app's status (no-op when no watch is paired).
+        lifecycleScope.launch { pushStatusToWatch(this@MainActivity) }
         setContent {
             TrachTrackTheme {
                 App()

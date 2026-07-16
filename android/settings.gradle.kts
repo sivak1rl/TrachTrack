@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "TrachTrack"
 include(":app")
+include(":wear")

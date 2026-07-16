@@ -3,12 +3,14 @@ import SwiftData
 import UserNotifications
 
 /// Single choke point for CareEvent mutations: every insert/update/delete/import
-/// goes through this so notifications and the widget never silently go stale.
-/// (The widget's own log intent can't call this — WidgetRefresh isn't in its
-/// target — it reloads timelines directly; suction has no reminder to update.)
+/// goes through this so notifications, the widget, and the watch app never
+/// silently go stale. (The widget's own log intent can't call this — it runs in
+/// the extension process, where WidgetRefresh and WCSession aren't available —
+/// it reloads timelines directly; the watch catches up on the next app-side push.)
 func careDataDidChange(context: ModelContext) {
     Reminders.reschedule(context: context)
     WidgetRefresh.request()
+    WatchSync.shared.pushStatus()
 }
 
 /// Care reminders. Unlike Android's hourly WorkManager poll, iOS gets exact

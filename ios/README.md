@@ -1,6 +1,7 @@
 # TrachTrack iOS
 
-SwiftUI + SwiftData port of the Android app. iOS 17+.
+SwiftUI + SwiftData port of the Android app. iOS 17+, plus a watchOS 10+
+companion app (`TrachTrackWatch/`) for one-tap logging from the wrist.
 
 ## Building (on a Mac)
 
@@ -18,8 +19,8 @@ navigator in a way you expect to persist; change `project.yml` instead.
 ## Signing
 
 1. In Xcode: select the `TrachTrack` target → Signing & Capabilities → pick your
-   personal team (do the same for `TrachTrackWidget`), or set `DEVELOPMENT_TEAM`
-   in `project.yml`.
+   personal team (do the same for `TrachTrackWidget` and `TrachTrackWatch`), or
+   set `DEVELOPMENT_TEAM` in `project.yml`.
 2. Both targets use the app group `group.com.trachtrack.app` (the widget shares
    the app's SwiftData store through it). With a personal (free) team, Xcode
    registers the group automatically; if it complains, change the group id to

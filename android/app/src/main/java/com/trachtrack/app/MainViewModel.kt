@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.glance.appwidget.updateAll
 import com.trachtrack.app.data.*
+import com.trachtrack.app.wear.WATCH_STATUS_TYPES
+import com.trachtrack.app.wear.pushStatusToWatch
 import com.trachtrack.app.widget.SuctionWidget
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -88,21 +90,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // Keep the home-screen widget's suction status in sync with in-app changes.
-    private suspend fun refreshWidgetIfSuction(event: CareEvent) {
+    // Keep the home-screen widget and watch app in sync with in-app changes.
+    private suspend fun refreshCompanions(event: CareEvent) {
         if (event.type == EventType.SUCTION) {
             SuctionWidget().updateAll(getApplication())
+        }
+        if (event.type in WATCH_STATUS_TYPES) {
+            pushStatusToWatch(getApplication())
         }
     }
 
     fun logEvent(event: CareEvent) = viewModelScope.launch {
-        events.insert(event); refreshWidgetIfSuction(event)
+        events.insert(event); refreshCompanions(event)
     }
     fun updateEvent(event: CareEvent) = viewModelScope.launch {
-        events.update(event); refreshWidgetIfSuction(event)
+        events.update(event); refreshCompanions(event)
     }
     fun deleteEvent(event: CareEvent) = viewModelScope.launch {
-        events.delete(event); refreshWidgetIfSuction(event)
+        events.delete(event); refreshCompanions(event)
     }
 
     /** Insert new events (id == 0) or update existing ones — used by the shared LogSheet. */
