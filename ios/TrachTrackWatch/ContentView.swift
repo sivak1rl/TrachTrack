@@ -27,9 +27,17 @@ private enum WatchTheme {
     static let onSurfaceVariant = Color(red: 0xBE / 255, green: 0xC9 / 255, blue: 0xC8 / 255)
 }
 
+/// What the confirmation overlay is showing; `undoSyncId` non-nil adds an
+/// Undo button (complication-tap auto-logs, where a stray tap needs an out).
+private struct Confirmation {
+    let message: String
+    let undoSyncId: String?
+    let token = UUID()
+}
+
 struct ContentView: View {
     @State private var session = WatchSession.shared
-    @State private var confirmation: String?
+    @State private var confirmation: Confirmation?
 
     var body: some View {
         NavigationStack {
@@ -39,6 +47,13 @@ struct ContentView: View {
             }
         }
         .overlay { confirmationOverlay }
+        // Watch-face complication tap: log immediately, offer a short undo.
+        .onOpenURL { url in
+            guard url.absoluteString == "trachtrack://log-suction" else { return }
+            let syncId = session.log(typeName: "SUCTION")
+            WKInterfaceDevice.current().play(.success)
+            show(Confirmation(message: "Suction logged", undoSyncId: syncId), for: 4)
+        }
     }
 
     private func content(now: Date) -> some View {
@@ -93,9 +108,16 @@ struct ContentView: View {
     private func logTapped(_ action: LogAction) {
         session.log(typeName: action.typeName)
         WKInterfaceDevice.current().play(.success)
-        withAnimation { confirmation = action.confirmation }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            withAnimation { confirmation = nil }
+        show(Confirmation(message: action.confirmation, undoSyncId: nil), for: 1.5)
+    }
+
+    /// Show the overlay, auto-dismissing unless a newer one replaced it.
+    private func show(_ next: Confirmation, for seconds: Double) {
+        withAnimation { confirmation = next }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            if confirmation?.token == next.token {
+                withAnimation { confirmation = nil }
+            }
         }
     }
 
@@ -106,9 +128,17 @@ struct ContentView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 44))
                     .foregroundStyle(WatchTheme.primary)
-                Text(confirmation)
+                Text(confirmation.message)
                     .font(.headline)
                     .multilineTextAlignment(.center)
+                if let syncId = confirmation.undoSyncId {
+                    Button("Undo") {
+                        session.undo(syncId: syncId)
+                        WKInterfaceDevice.current().play(.retry)
+                        show(Confirmation(message: "Undone", undoSyncId: nil), for: 1.5)
+                    }
+                    .tint(WatchTheme.container)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.black.opacity(0.85))

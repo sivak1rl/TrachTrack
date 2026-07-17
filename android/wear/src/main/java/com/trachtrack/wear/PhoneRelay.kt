@@ -17,10 +17,11 @@ import java.util.UUID
  * Watch side of the phone<->watch Data Layer contract. Mirrors
  * `app/.../wear/WearSync.kt` — keep paths, keys, and type names in sync.
  *
- * Events are queued as data items under /events/<uuid>; the phone inserts
- * them into Room and deletes the item. The Data Layer stores items locally
- * and syncs over Bluetooth when the phone is reachable, so logging works
- * even while temporarily disconnected.
+ * Events are queued as data items under /events/<uuid> carrying type,
+ * timestamp, and a watch-generated syncId (the event's cross-device identity;
+ * see the phone's Database.kt); the phone inserts them into Room and deletes
+ * the item. The Data Layer stores items locally and syncs over Bluetooth when
+ * the phone is reachable, so logging works even while temporarily disconnected.
  */
 object PhoneRelay {
     private const val PATH_EVENTS_PREFIX = "/events/"
@@ -28,6 +29,7 @@ object PhoneRelay {
     private const val PATH_REFRESH = "/refresh"
     private const val KEY_TYPE = "type"
     private const val KEY_TIMESTAMP = "timestamp"
+    private const val KEY_SYNC_ID = "syncId"
 
     data class Status(
         val lastSuction: Long?,
@@ -42,6 +44,7 @@ object PhoneRelay {
         val request = PutDataMapRequest.create("$PATH_EVENTS_PREFIX${UUID.randomUUID()}").apply {
             dataMap.putString(KEY_TYPE, typeName)
             dataMap.putLong(KEY_TIMESTAMP, System.currentTimeMillis())
+            dataMap.putString(KEY_SYNC_ID, UUID.randomUUID().toString())
         }.asPutDataRequest().setUrgent()
         return try {
             Wearable.getDataClient(context).putDataItem(request).await()
@@ -49,6 +52,17 @@ object PhoneRelay {
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** One-shot read of the last status the phone pushed (used by the tile). */
+    suspend fun currentStatus(context: Context): Status? = try {
+        val items = Wearable.getDataClient(context).dataItems.await()
+        val status = items.firstOrNull { it.uri.path == PATH_STATUS }
+            ?.let { parse(DataMapItem.fromDataItem(it).dataMap) }
+        items.release()
+        status
+    } catch (e: Exception) {
+        null
     }
 
     /** Current care status pushed by the phone, then live updates. */

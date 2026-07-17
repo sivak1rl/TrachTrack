@@ -166,8 +166,8 @@ fun WearApp() {
     }
 }
 
-/** Same wording as the phone app's Util.elapsed(). */
-private fun elapsed(ts: Long?, now: Long): String {
+/** Same wording as the phone app's Util.elapsed(). Shared with the tile. */
+internal fun elapsed(ts: Long?, now: Long = System.currentTimeMillis()): String {
     if (ts == null) return "no record"
     val mins = (now - ts) / 60000
     return when {

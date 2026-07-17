@@ -12,13 +12,18 @@ import java.util.Calendar
  * Phone side of the phone<->watch Data Layer contract. Mirrors
  * `wear/.../PhoneRelay.kt` — keep paths, keys, and type names in sync.
  * The Data Layer syncs over Bluetooth to the paired watch; no internet.
+ * Event payloads carry a watch-generated syncId (the event's cross-device
+ * identity, see Database.kt) so the watch could retract one by id later.
  */
 object WearContract {
     const val PATH_EVENTS_PREFIX = "/events/"
     const val PATH_STATUS = "/status"
     const val PATH_REFRESH = "/refresh"
+    // Message whose payload is the raw syncId string to tombstone (watch undo).
+    const val PATH_DELETE = "/delete"
     const val KEY_TYPE = "type"
     const val KEY_TIMESTAMP = "timestamp"
+    const val KEY_SYNC_ID = "syncId"
 }
 
 /** Event types shown on the watch status screen — a change to one warrants a push. */

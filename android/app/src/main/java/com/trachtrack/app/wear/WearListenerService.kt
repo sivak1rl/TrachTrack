@@ -40,8 +40,14 @@ class WearListenerService : WearableListenerService() {
                     EventType.valueOf(map.getString(WearContract.KEY_TYPE) ?: "")
                 }.getOrNull() ?: continue
                 val timestamp = map.getLong(WearContract.KEY_TIMESTAMP, System.currentTimeMillis())
-                dao.insert(CareEvent(type = type, timestamp = timestamp))
-                if (type == EventType.SUCTION) suctionLogged = true
+                // Watch-generated identity (older watch builds don't send one),
+                // and dedupe in case the Data Layer redelivers before deletion.
+                val syncId = map.getString(WearContract.KEY_SYNC_ID)
+                    ?: java.util.UUID.randomUUID().toString()
+                if (dao.bySyncId(syncId) == null) {
+                    dao.insert(CareEvent(type = type, timestamp = timestamp, syncId = syncId))
+                    if (type == EventType.SUCTION) suctionLogged = true
+                }
                 runCatching { dataClient.deleteDataItems(uri).await() }
             }
             if (suctionLogged) SuctionWidget().updateAll(this@WearListenerService)
@@ -50,8 +56,20 @@ class WearListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(message: MessageEvent) {
-        if (message.path == WearContract.PATH_REFRESH) {
-            runBlocking { pushStatusToWatch(this@WearListenerService) }
+        when (message.path) {
+            WearContract.PATH_REFRESH -> runBlocking { pushStatusToWatch(this@WearListenerService) }
+            // Watch retracting an event it queued (undo): tombstone by syncId.
+            WearContract.PATH_DELETE -> runBlocking {
+                val syncId = String(message.data)
+                val dao = AppDatabase.get(this@WearListenerService).careEventDao()
+                dao.bySyncId(syncId)?.takeIf { !it.deleted }?.let {
+                    dao.update(it.copy(deleted = true, modifiedAt = System.currentTimeMillis()))
+                    if (it.type == EventType.SUCTION) {
+                        SuctionWidget().updateAll(this@WearListenerService)
+                    }
+                    pushStatusToWatch(this@WearListenerService)
+                }
+            }
         }
     }
 }

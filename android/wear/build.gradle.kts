@@ -45,6 +45,12 @@ dependencies {
 
     implementation("androidx.activity:activity-compose:1.9.3")
 
+    // Watch-face tile with one-tap suction logging.
+    implementation("androidx.wear.tiles:tiles:1.4.1")
+    implementation("androidx.wear.protolayout:protolayout:1.2.1")
+    implementation("androidx.wear.protolayout:protolayout-material:1.2.1")
+    implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
+
     // Bluetooth-local phone<->watch sync; no internet involved.
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
