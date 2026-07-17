@@ -12,6 +12,7 @@ struct SettingsSheet: View {
     @Environment(\.modelContext) private var context
     @State private var settings = AppSettings.shared
     @State private var permissionDenied = false
+    @State private var showSync = false
 
     var body: some View {
         NavigationStack {
@@ -45,6 +46,20 @@ struct SettingsSheet: View {
                             .font(.caption)
                             .foregroundStyle(Theme.error)
                     }
+
+                    Divider()
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sync devices")
+                            Text("Merge the care log with another phone over local Wi-Fi")
+                                .font(.caption)
+                                .foregroundStyle(Theme.onSurfaceVariant)
+                        }
+                        Spacer()
+                        Button("Open") { showSync = true }
+                            .font(.subheadline)
+                    }
                 }
                 .padding()
             }
@@ -57,6 +72,7 @@ struct SettingsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showSync) { SyncSheet() }
     }
 
     /// Every interval write reschedules notifications — the side effect rides

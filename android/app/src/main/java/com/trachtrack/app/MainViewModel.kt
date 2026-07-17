@@ -104,10 +104,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         events.insert(event); refreshCompanions(event)
     }
     fun updateEvent(event: CareEvent) = viewModelScope.launch {
-        events.update(event); refreshCompanions(event)
+        events.update(event.copy(modifiedAt = System.currentTimeMillis()))
+        refreshCompanions(event)
     }
+
+    /** Soft delete: tombstones sync to the other device, so never hard-delete. */
     fun deleteEvent(event: CareEvent) = viewModelScope.launch {
-        events.delete(event); refreshCompanions(event)
+        events.update(event.copy(deleted = true, modifiedAt = System.currentTimeMillis()))
+        refreshCompanions(event)
     }
 
     /** Insert new events (id == 0) or update existing ones — used by the shared LogSheet. */

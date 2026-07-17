@@ -188,6 +188,7 @@ struct LogSheet: View {
         event.medName = medName.isEmpty ? nil : medName
         event.medDose = medDose.isEmpty ? nil : medDose
         event.note = note.isEmpty ? nil : note
+        event.modifiedAt = Date()
         if existing == nil {
             context.insert(event)
         }

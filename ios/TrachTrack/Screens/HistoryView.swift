@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 
 struct HistoryView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \CareEvent.timestamp, order: .reverse) private var allEvents: [CareEvent]
+    @Query(filter: #Predicate<CareEvent> { !$0.deleted },
+           sort: \CareEvent.timestamp, order: .reverse) private var allEvents: [CareEvent]
 
     @State private var filter: EventType?
     @State private var editing: CareEvent?
@@ -103,7 +104,7 @@ struct HistoryView: View {
         )) {
             Button("Delete", role: .destructive) {
                 if let e = pendingDelete {
-                    context.delete(e)
+                    e.markDeleted()
                     careDataDidChange(context: context)
                 }
                 pendingDelete = nil

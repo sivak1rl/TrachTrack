@@ -19,7 +19,8 @@ private struct DayCount: Identifiable {
 private let secretionOrder = ["Clear", "White", "Yellow", "Green", "Blood-tinged"]
 
 struct TrendsView: View {
-    @Query(sort: \CareEvent.timestamp, order: .reverse) private var allEvents: [CareEvent]
+    @Query(filter: #Predicate<CareEvent> { !$0.deleted },
+           sort: \CareEvent.timestamp, order: .reverse) private var allEvents: [CareEvent]
 
     private var windowStart: Date {
         Calendar.current.date(

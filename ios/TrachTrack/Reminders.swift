@@ -69,7 +69,7 @@ enum Reminders {
     private static func lastEvent(ofType type: EventType, context: ModelContext) -> Date? {
         let raw = type.rawValue
         var descriptor = FetchDescriptor<CareEvent>(
-            predicate: #Predicate { $0.type == raw },
+            predicate: #Predicate { $0.type == raw && !$0.deleted },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
         descriptor.fetchLimit = 1

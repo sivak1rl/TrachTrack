@@ -31,7 +31,7 @@ private val GOBAG_OPTIONS = linkedMapOf("3 days" to 3, "7 days" to 7, "14 days" 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+fun SettingsSheet(vm: MainViewModel, onDismiss: () -> Unit, onOpenSync: () -> Unit) {
     val trachDays by vm.settings.trachChangeIntervalDays.collectAsStateWithLifecycle()
     val tieHours by vm.settings.tieChangeIntervalHours.collectAsStateWithLifecycle()
     val goBagDays by vm.settings.goBagCheckIntervalDays.collectAsStateWithLifecycle()
@@ -99,6 +99,20 @@ fun SettingsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                     )
                 }
                 Switch(checked = remindersEnabled, onCheckedChange = { onRemindersToggled(it) })
+            }
+
+            HorizontalDivider()
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sync devices", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Merge the care log with another phone over local Wi-Fi",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = onOpenSync) { Text("Open") }
             }
         }
     }

@@ -50,7 +50,7 @@ struct SuctionProvider: TimelineProvider {
         let suctionRaw = EventType.suction.rawValue
 
         var lastDescriptor = FetchDescriptor<CareEvent>(
-            predicate: #Predicate { $0.type == suctionRaw },
+            predicate: #Predicate { $0.type == suctionRaw && !$0.deleted },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
         )
         lastDescriptor.fetchLimit = 1
@@ -58,7 +58,7 @@ struct SuctionProvider: TimelineProvider {
 
         let startOfDay = Calendar.current.startOfDay(for: Date())
         let countDescriptor = FetchDescriptor<CareEvent>(
-            predicate: #Predicate { $0.type == suctionRaw && $0.timestamp >= startOfDay }
+            predicate: #Predicate { $0.type == suctionRaw && $0.timestamp >= startOfDay && !$0.deleted }
         )
         let count = (try? modelContext.fetchCount(countDescriptor)) ?? 0
 

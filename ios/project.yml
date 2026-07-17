@@ -34,6 +34,12 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
+        # Device-to-device sync (DeviceSync.swift) — LAN only, never internet.
+        NSLocalNetworkUsageDescription: >-
+          TrachTrack syncs the care log directly with your other phone over
+          your local Wi-Fi. Nothing leaves your network.
+        NSBonjourServices:
+          - _trachtrack._tcp
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.trachtrack.app
@@ -71,7 +77,8 @@ targets:
 
   # watchOS companion: quick logging + last-care status. Talks to the phone
   # only through WatchConnectivity (WatchSync.swift / WatchSession.swift);
-  # no store of its own, so it doesn't compile Models.swift.
+  # no store of its own, so it doesn't compile Models.swift. The app group is
+  # shared with TrachTrackWatchWidget (complication reads status from it).
   TrachTrackWatch:
     type: application
     platform: watchOS
@@ -79,13 +86,46 @@ targets:
       - TrachTrackWatch
       # Shared time-formatting helpers (Foundation-only)
       - path: TrachTrack/Util.swift
+    entitlements:
+      path: TrachTrackWatch/TrachTrackWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.trachtrack.app
     info:
       path: TrachTrackWatch/Info.plist
       properties:
         CFBundleDisplayName: TrachTrack
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.trachtrack.app
+        # Complication tap deep link (trachtrack://log-suction).
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - trachtrack
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.trachtrack.app.watchkitapp
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: TrachTrackWatchWidget
+        embed: true
+
+  # Watch-face complication: last-suction status; tap auto-logs (with undo).
+  TrachTrackWatchWidget:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - TrachTrackWatchWidget
+    entitlements:
+      path: TrachTrackWatchWidget/TrachTrackWatchWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.trachtrack.app
+    info:
+      path: TrachTrackWatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: TrachTrack
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.trachtrack.app.watchkitapp.widget

@@ -6,6 +6,8 @@ struct TrachTrackApp: App {
     init() {
         // Watch bridge: receives watch-logged events, pushes status back.
         WatchSync.shared.activate()
+        // Assign sync ids to rows that predate the sync schema.
+        backfillSyncFields()
     }
 
     var body: some Scene {

@@ -37,6 +37,7 @@ fun HomeScreen(vm: MainViewModel) {
     var logType by remember { mutableStateOf<EventType?>(null) }
     var editing by remember { mutableStateOf<CareEvent?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showSync by remember { mutableStateOf(false) }
 
     // Tick every 30s so "Xh Ym ago" stays fresh while the screen sits open.
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -131,7 +132,14 @@ fun HomeScreen(vm: MainViewModel) {
     }
 
     if (showSettings) {
-        SettingsSheet(vm = vm, onDismiss = { showSettings = false })
+        SettingsSheet(
+            vm = vm,
+            onDismiss = { showSettings = false },
+            onOpenSync = { showSettings = false; showSync = true }
+        )
+    }
+    if (showSync) {
+        SyncSheet(onDismiss = { showSync = false })
     }
 
     val sheetType = editing?.type ?: logType
@@ -364,6 +372,8 @@ fun LogSheet(
                     onSave(
                         CareEvent(
                             id = existing?.id ?: 0,
+                            // Edits must keep the sync identity of the original row.
+                            syncId = existing?.syncId ?: java.util.UUID.randomUUID().toString(),
                             type = type,
                             timestamp = timestamp,
                             secretionColor = color,

@@ -22,6 +22,12 @@ data class CareEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val type: EventType,
     val timestamp: Long = System.currentTimeMillis(),
+    // Device-sync identity (see sync/DeviceSync.kt): stable cross-device id,
+    // last-write-wins stamp, and tombstone. Deletes must be soft — set
+    // deleted = true via the DAO update, never DAO delete — so they sync.
+    val syncId: String = java.util.UUID.randomUUID().toString(),
+    val modifiedAt: Long = System.currentTimeMillis(),
+    val deleted: Boolean = false,
     // Suction-specific
     val secretionColor: String? = null,      // clear / white / yellow / green / blood-tinged
     val secretionConsistency: String? = null, // thin / thick
@@ -65,31 +71,37 @@ data class MedPreset(val medName: String, val medDose: String?)
 interface CareEventDao {
     @Insert suspend fun insert(event: CareEvent): Long
     @Update suspend fun update(event: CareEvent)
-    @Delete suspend fun delete(event: CareEvent)
 
     @Query(
         "SELECT DISTINCT medName, medDose FROM care_events " +
-        "WHERE type = 'MEDICATION' AND medName IS NOT NULL ORDER BY medName"
+        "WHERE type = 'MEDICATION' AND medName IS NOT NULL AND deleted = 0 ORDER BY medName"
     )
     fun medPresets(): Flow<List<MedPreset>>
 
-    @Query("SELECT * FROM care_events ORDER BY timestamp DESC")
+    @Query("SELECT * FROM care_events WHERE deleted = 0 ORDER BY timestamp DESC")
     fun recent(): Flow<List<CareEvent>>
 
-    @Query("SELECT * FROM care_events WHERE timestamp >= :since ORDER BY timestamp DESC")
+    @Query("SELECT * FROM care_events WHERE timestamp >= :since AND deleted = 0 ORDER BY timestamp DESC")
     fun since(since: Long): Flow<List<CareEvent>>
 
-    @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since")
+    @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since AND deleted = 0")
     fun countSince(type: EventType, since: Long): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since")
+    @Query("SELECT COUNT(*) FROM care_events WHERE type = :type AND timestamp >= :since AND deleted = 0")
     suspend fun countSinceOnce(type: EventType, since: Long): Int
 
-    @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type")
+    @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type AND deleted = 0")
     fun lastOfType(type: EventType): Flow<Long?>
 
-    @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type")
+    @Query("SELECT MAX(timestamp) FROM care_events WHERE type = :type AND deleted = 0")
     suspend fun lastOfTypeOnce(type: EventType): Long?
+
+    // Sync-facing: tombstones included so deletes propagate.
+    @Query("SELECT * FROM care_events")
+    suspend fun allIncludingDeleted(): List<CareEvent>
+
+    @Query("SELECT * FROM care_events WHERE syncId = :syncId LIMIT 1")
+    suspend fun bySyncId(syncId: String): CareEvent?
 }
 
 @Dao
@@ -133,7 +145,7 @@ class Converters {
 
 @Database(
     entities = [CareEvent::class, SupplyItem::class, ChecklistItem::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -145,13 +157,24 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
 
+        // v2: device-sync fields. Existing rows get random syncIds (hex, not
+        // canonical UUID — only uniqueness matters) and modifiedAt = timestamp.
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE care_events ADD COLUMN syncId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE care_events ADD COLUMN modifiedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE care_events ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE care_events SET syncId = lower(hex(randomblob(16))), modifiedAt = timestamp")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "trachtrack.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }

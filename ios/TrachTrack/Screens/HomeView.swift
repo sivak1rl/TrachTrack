@@ -3,7 +3,8 @@ import SwiftData
 
 struct HomeView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \CareEvent.timestamp, order: .reverse) private var allEvents: [CareEvent]
+    @Query(filter: #Predicate<CareEvent> { !$0.deleted },
+           sort: \CareEvent.timestamp, order: .reverse) private var allEvents: [CareEvent]
 
     @State private var settings = AppSettings.shared
     @State private var logType: EventType?
@@ -37,7 +38,7 @@ struct HomeView: View {
         )) {
             Button("Delete", role: .destructive) {
                 if let e = pendingDelete {
-                    context.delete(e)
+                    e.markDeleted()
                     careDataDidChange(context: context)
                 }
                 pendingDelete = nil
